@@ -1,0 +1,126 @@
+name: Sync upstream
+description: Merge an upstream branch into a branch of your fork's trunk and open a pull request that CI tests and merge-when-green merges.
+author: ExaDev
+branding:
+  icon: git-merge
+  color: green
+
+inputs:
+  trunk:
+    description: The branch that carries the fork's own changes. It must already be checked out from the fork, with full history.
+    required: true
+  upstream-url:
+    description: The URL of the upstream repository. Added as the remote named by upstream-remote when that remote does not exist.
+    required: true
+  upstream-branch:
+    description: The upstream branch to merge.
+    required: true
+  upstream-remote:
+    description: The name of the remote that points at upstream.
+    default: upstream
+  mirror-branches:
+    description: Space-separated branches to fast-forward from upstream. A diverged one fails the run instead of being overwritten.
+    default: ""
+  mirror-tags:
+    description: Set to 1 to push upstream's tags to the fork.
+    default: "0"
+  dropped-paths-file:
+    description: A file listing one path per line to remove from every merge, such as upstream's own release workflows.
+    default: ""
+  branch-prefix:
+    description: The prefix of the branch the merge is pushed to, followed by the first twelve characters of the upstream commit.
+    default: sync/upstream-
+  label:
+    description: The label put on the pull request, for merge-when-green to act on.
+    default: automerge
+  conflict-issue-title:
+    description: The title of the issue opened, or commented on, when the merge conflicts.
+    default: Upstream merge conflicts
+  git-user-name:
+    description: The name on the merge commit.
+    default: sync-upstream
+  git-user-email:
+    description: The email on the merge commit.
+    default: noreply@users.noreply.github.com
+  github-token:
+    description: Token that opens the pull request and the issue. It needs write access to pull requests and issues.
+    default: ${{ github.token }}
+
+outputs:
+  branch:
+    description: The sync branch that was pushed, or already existed. Empty when the trunk was already up to date or the merge conflicted.
+    value: ${{ steps.sync.outputs.branch }}
+  status:
+    description: 0 when up to date or a branch was pushed, 2 when the merge conflicted.
+    value: ${{ steps.sync.outputs.status }}
+
+runs:
+  using: composite
+  steps:
+    - name: Add the upstream remote
+      shell: bash
+      env:
+        UPSTREAM_REMOTE: ${{ inputs.upstream-remote }}
+        UPSTREAM_URL: ${{ inputs.upstream-url }}
+      run: git remote get-url "$UPSTREAM_REMOTE" >/dev/null 2>&1 || git remote add "$UPSTREAM_REMOTE" "$UPSTREAM_URL"
+
+    - name: Merge upstream into a branch of the trunk
+      id: sync
+      shell: bash
+      env:
+        TRUNK: ${{ inputs.trunk }}
+        UPSTREAM_BRANCH: ${{ inputs.upstream-branch }}
+        UPSTREAM_REMOTE: ${{ inputs.upstream-remote }}
+        MIRROR_BRANCHES: ${{ inputs.mirror-branches }}
+        MIRROR_TAGS: ${{ inputs.mirror-tags }}
+        DROPPED_PATHS_FILE: ${{ inputs.dropped-paths-file }}
+        BRANCH_PREFIX: ${{ inputs.branch-prefix }}
+        GIT_USER_NAME: ${{ inputs.git-user-name }}
+        GIT_USER_EMAIL: ${{ inputs.git-user-email }}
+      run: |
+        git config user.name "$GIT_USER_NAME"
+        git config user.email "$GIT_USER_EMAIL"
+        log="$RUNNER_TEMP/sync-upstream.log"
+        set +e
+        bash "$GITHUB_ACTION_PATH/scripts/sync-upstream.sh" 2>&1 | tee "$log"
+        status="${PIPESTATUS[0]}"
+        set -e
+        echo "status=$status" >> "$GITHUB_OUTPUT"
+        echo "log=$log" >> "$GITHUB_OUTPUT"
+        sed -n 's/^BRANCH=//p' "$log" | tail -1 | sed 's/^/branch=/' >> "$GITHUB_OUTPUT"
+        [ "$status" = 0 ] || [ "$status" = 2 ]
+
+    - name: Open the pull request
+      if: steps.sync.outputs.branch != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        BRANCH: ${{ steps.sync.outputs.branch }}
+        PREFIX: ${{ inputs.branch-prefix }}
+        TRUNK: ${{ inputs.trunk }}
+        LABEL: ${{ inputs.label }}
+      run: |
+        gh label create "$LABEL" --color 0E8A16 --description "Merged by merge-when-green once CI passes" --force
+        if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+          gh pr create --base "$TRUNK" --head "$BRANCH" --label "$LABEL" \
+            --title "chore: merge upstream at ${BRANCH#"$PREFIX"}" \
+            --body "Merges the upstream branch into $TRUNK. It merges itself once CI is green."
+        fi
+
+    - name: Report a merge conflict
+      if: steps.sync.outputs.status == '2'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        TITLE: ${{ inputs.conflict-issue-title }}
+        LOG: ${{ steps.sync.outputs.log }}
+      run: |
+        fence="$(printf '\140\140\140')"
+        body="$(printf 'The scheduled sync could not merge upstream. Run output:\n\n%s\n%s\n%s\n' "$fence" "$(cat "$LOG")" "$fence")"
+        existing="$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number')"
+        if [ -n "$existing" ]; then
+          gh issue comment "$existing" --body "$body"
+        else
+          gh issue create --title "$TITLE" --body "$body"
+        fi
+        exit 1
