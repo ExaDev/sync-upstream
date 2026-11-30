@@ -126,7 +126,7 @@ check 'prefix: the branch uses the configured prefix' '[[ "$out" == *"BRANCH=rec
 setup
 upstream_commit 'add b' 'printf "b\n" > b.txt'
 (cd "$root/seed" && git tag v1 && git push -q origin v1)
-out="$(MIRROR_BRANCHES= MIRROR_TAGS=0 DROPPED_PATHS_FILE= run_sync 2>&1)" || true
+out="$(MIRROR_BRANCHES='' MIRROR_TAGS=0 DROPPED_PATHS_FILE='' run_sync 2>&1)" || true
 branch="$(printf '%s\n' "$out" | sed -n 's/^BRANCH=//p')"
 check 'minimal: the merge branch is pushed' '[ -n "$branch" ]'
 check 'minimal: the origin main branch is untouched' \
