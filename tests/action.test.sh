@@ -17,3 +17,15 @@ if [ "$with_token" -ne "$with_repo" ]; then
   exit 1
 fi
 echo "PASS  every step that calls gh pins GH_REPO ($with_repo)"
+
+# The workflow token is refused by the GraphQL issue mutations in some repositories, while the REST issue endpoints accept it, so the
+# conflict report reaches issues through gh api and never through gh issue create or gh issue comment.
+if grep -qE 'gh issue (create|comment|list)' "$action"; then
+  echo "FAIL  the conflict report calls a gh issue subcommand, which uses GraphQL"
+  exit 1
+fi
+if ! grep -q 'gh api .*repos/\$GH_REPO/issues' "$action"; then
+  echo "FAIL  the conflict report does not call the REST issues endpoint"
+  exit 1
+fi
+echo "PASS  the conflict report uses the REST issues endpoint"
