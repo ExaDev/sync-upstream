@@ -95,6 +95,8 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
+        # In a fork gh defaults to the parent repository, which is never where this runs.
+        GH_REPO: ${{ github.repository }}
         BRANCH: ${{ steps.sync.outputs.branch }}
         PREFIX: ${{ inputs.branch-prefix }}
         TRUNK: ${{ inputs.trunk }}
@@ -112,6 +114,8 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
+        # In a fork gh defaults to the parent repository, which is never where this runs.
+        GH_REPO: ${{ github.repository }}
         TITLE: ${{ inputs.conflict-issue-title }}
         LOG: ${{ steps.sync.outputs.log }}
       run: |

@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - run: shellcheck -x scripts/sync-upstream.sh tests/sync-upstream.test.sh
+      - run: shellcheck -x scripts/sync-upstream.sh tests/sync-upstream.test.sh tests/action.test.sh
   test:
     name: Test
     runs-on: ubuntu-latest
@@ -36,6 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: bash tests/sync-upstream.test.sh
+      - run: bash tests/action.test.sh
 
   # One check that passes only when every job above did, for merge-when-green to wait on.
   required-checks:
