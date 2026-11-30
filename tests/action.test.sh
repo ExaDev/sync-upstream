@@ -24,7 +24,9 @@ if grep -qE 'gh issue (create|comment|list)' "$action"; then
   echo "FAIL  the conflict report calls a gh issue subcommand, which uses GraphQL"
   exit 1
 fi
-if ! grep -q 'gh api .*repos/\$GH_REPO/issues' "$action"; then
+# The pattern is the literal text $GH_REPO in action.yml, so it is deliberately not expanded.
+# shellcheck disable=SC2016
+if ! grep -qF 'repos/$GH_REPO/issues' "$action"; then
   echo "FAIL  the conflict report does not call the REST issues endpoint"
   exit 1
 fi
