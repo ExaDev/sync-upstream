@@ -121,6 +121,12 @@ runs:
       run: |
         fence="$(printf '\140\140\140')"
         body="$(printf 'The scheduled sync could not merge upstream. Run output:\n\n%s\n%s\n%s\n' "$fence" "$(cat "$LOG")" "$fence")"
+        # A repository with Issues disabled answers every issues endpoint with HTTP 410, so report through the failed run instead.
+        if [ "$(gh api "repos/$GH_REPO" --jq .has_issues)" != true ]; then
+          printf '## %s\n\n%s\n' "$TITLE" "$body" >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::$TITLE"
+          exit 1
+        fi
         existing="$(gh api "repos/$GH_REPO/issues?state=open&per_page=100" --jq '[.[] | select((.pull_request | not) and .title == env.TITLE)][0].number // empty')"
         if [ -n "$existing" ]; then
           gh api "repos/$GH_REPO/issues/$existing/comments" -f body="$body" >/dev/null

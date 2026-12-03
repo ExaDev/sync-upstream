@@ -2,7 +2,7 @@
 
 [![GitHub](https://img.shields.io/badge/GitHub-181717?logo=github&logoColor=white)](https://github.com/ExaDev/sync-upstream) [![CI](https://img.shields.io/github/actions/workflow/status/ExaDev/sync-upstream/ci.yml?branch=main)](https://github.com/ExaDev/sync-upstream/actions/workflows/ci.yml)
 
-Keeps a fork that carries its own changes up to date. It merges the upstream branch into a new branch of the fork's trunk and opens a pull request, so CI tests the result and [`merge-when-green`](https://github.com/ExaDev/merge-when-green) merges it once the check passes. A merge that conflicts is aborted and reported in an issue instead.
+Keeps a fork that carries its own changes up to date. It merges the upstream branch into a new branch of the fork's trunk and opens a pull request, so CI tests the result and [`merge-when-green`](https://github.com/ExaDev/merge-when-green) merges it once the check passes. A merge that conflicts is aborted and reported in an issue instead, or in the failed run's step summary when the repository has Issues disabled.
 
 ## When to use this
 
@@ -25,7 +25,7 @@ on:
 permissions:
   contents: read
   pull-requests: write
-  issues: write
+  issues: write # only needed when Issues are enabled
 
 concurrency:
   group: sync-upstream
@@ -76,7 +76,7 @@ jobs:
 1. Fast-forwards each branch in `mirror-branches` from upstream, and with `mirror-tags: 1` copies upstream's tags. A mirror that has diverged fails the run; nothing is overwritten.
 2. Stops when the trunk already contains the upstream branch.
 3. Otherwise merges the upstream branch into `<branch-prefix><upstream commit>` cut from the trunk. Paths listed in `dropped-paths-file` are removed from the merge, which also resolves upstream editing a file the fork deleted.
-4. On a conflict, aborts the merge, pushes nothing and opens or updates one issue with the conflicting files. On success, pushes the branch and opens a pull request with the `automerge` label.
+4. On a conflict, aborts the merge, pushes nothing and opens or updates one issue with the conflicting files; when Issues are disabled it writes the same log to the step summary, prints an `Upstream merge conflicts` error and fails the run, which notifies the owner. On success, pushes the branch and opens a pull request with the `automerge` label.
 
 A branch for the same upstream commit is only ever created once, so a run that finds it already pushed does not open a second pull request while one is open.
 
@@ -95,7 +95,7 @@ A branch for the same upstream commit is only ever created once, so a run that f
 | `label` | `automerge` | The label put on the pull request. |
 | `conflict-issue-title` | `Upstream merge conflicts` | The issue opened or updated on a conflict. |
 | `git-user-name`, `git-user-email` | `sync-upstream` | The identity on the merge commit. |
-| `github-token` | `github.token` | Opens the pull request and the issue. |
+| `github-token` | `github.token` | Opens the pull request and, when Issues are enabled, the issue. |
 
 Outputs are `branch` (the sync branch, when one was pushed or already existed) and `status` (`0`, or `2` for a conflict).
 

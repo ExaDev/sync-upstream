@@ -31,3 +31,23 @@ if ! grep -qF 'repos/$GH_REPO/issues' "$action"; then
   exit 1
 fi
 echo "PASS  the conflict report uses the REST issues endpoint"
+
+# A repository with Issues disabled answers every issues endpoint with HTTP 410, so the conflict report reads has_issues first and
+# fails the run with the log in the step summary instead of calling them. The check must come before the first issues call.
+# shellcheck disable=SC2016
+has_issues_line="$(grep -nF 'gh api "repos/$GH_REPO" --jq .has_issues' "$action" | head -n1 | cut -d: -f1 || true)"
+# shellcheck disable=SC2016
+first_issues_line="$(grep -nF 'repos/$GH_REPO/issues' "$action" | head -n1 | cut -d: -f1 || true)"
+if [ -z "$has_issues_line" ]; then
+  echo "FAIL  the conflict report never reads has_issues, so it calls the issues endpoint when Issues are disabled"
+  exit 1
+fi
+if [ "$has_issues_line" -ge "$first_issues_line" ]; then
+  echo "FAIL  has_issues is read after the first issues call"
+  exit 1
+fi
+if ! grep -qF 'GITHUB_STEP_SUMMARY' "$action"; then
+  echo "FAIL  the Issues-disabled path does not write the conflict log to the step summary"
+  exit 1
+fi
+echo "PASS  the conflict report checks has_issues before calling the issues endpoint"
