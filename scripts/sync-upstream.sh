@@ -13,6 +13,8 @@
 #   MIRROR_TAGS         1 to push upstream's tags to origin (default: 0)
 #   DROPPED_PATHS_FILE  a file listing one path per line to remove from every merge (default: none)
 #   BRANCH_PREFIX       the prefix of the branch the merge is pushed to (default: sync/upstream-)
+#   TRACKING_BRANCH     a branch of the fork kept equal to the upstream branch, to be proposed to the trunk as it is,
+#                       instead of making a merge branch (default: none)
 #
 # Exit status: 0 up to date or branch pushed, 2 the merge conflicts (the merge is aborted and nothing is pushed),
 # anything else is a failure. A pushed or already existing branch is reported as a BRANCH=<name> line.
@@ -26,6 +28,7 @@ mirrors="${MIRROR_BRANCHES:-}"
 mirror_tags="${MIRROR_TAGS:-0}"
 dropped_file="${DROPPED_PATHS_FILE:-}"
 prefix="${BRANCH_PREFIX:-sync/upstream-}"
+tracking="${TRACKING_BRANCH:-}"
 
 git fetch --quiet --tags "$upstream"
 git fetch --quiet "$origin"
@@ -39,8 +42,17 @@ if [ "$mirror_tags" = 1 ]; then
 fi
 
 target="$(git rev-parse "refs/remotes/$upstream/$upstream_branch")"
+# Like a mirror, the tracking branch only ever fast-forwards. It moves even when the trunk needs nothing from it.
+if [ -n "$tracking" ]; then
+  git push --quiet "$origin" "$target:refs/heads/$tracking"
+fi
 if git merge-base --is-ancestor "$target" "refs/remotes/$origin/$trunk"; then
   echo "The $trunk branch already contains $upstream/$upstream_branch."
+  exit 0
+fi
+
+if [ -n "$tracking" ]; then
+  echo "BRANCH=$tracking"
   exit 0
 fi
 

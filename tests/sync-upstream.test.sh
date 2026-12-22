@@ -140,7 +140,26 @@ upstream_commit 'add b' 'printf "b\n" > b.txt'
 run_sync >/dev/null 2>&1 || true
 check 'tags: an upstream tag is mirrored' '[ -n "$(git -C "$root/origin.git" tag --list v1)" ]'
 
-# 9. A missing required setting fails loudly.
+# 9. A tracking branch follows upstream and is reported for one long-lived pull request.
+setup
+upstream_commit 'add b' 'printf "b\n" > b.txt'
+out="$(TRACKING_BRANCH=upstream MIRROR_BRANCHES='' run_sync 2>&1)" || true
+check 'tracking: reports the tracking branch' '[[ "$out" == *"BRANCH=upstream"* ]]'
+check 'tracking: the branch equals upstream' \
+  '[ "$(git -C "$root/origin.git" rev-parse upstream)" = "$(git -C "$root/upstream.git" rev-parse main)" ]'
+check 'tracking: makes no merge branch' '[ -z "$(git -C "$root/origin.git" branch --list "sync/*")" ]'
+upstream_commit 'add c' 'printf "c\n" > c.txt'
+out="$(TRACKING_BRANCH=upstream MIRROR_BRANCHES='' run_sync 2>&1)" || true
+check 'tracking: a later run advances the same branch' \
+  '[ "$(git -C "$root/origin.git" rev-parse upstream)" = "$(git -C "$root/upstream.git" rev-parse main)" ]'
+
+# 10. A trunk that already contains upstream still has its tracking branch updated, with nothing to open.
+setup
+out="$(TRACKING_BRANCH=upstream MIRROR_BRANCHES='' run_sync 2>&1)" || true
+check 'tracking, up to date: the branch is created' 'git -C "$root/origin.git" rev-parse --verify -q refs/heads/upstream >/dev/null'
+check 'tracking, up to date: reports no branch to open' '[[ "$out" != *"BRANCH="* ]]'
+
+# 11. A missing required setting fails loudly.
 setup
 status=0
 (cd "$root/work" && env -u TRUNK bash "$script") >/dev/null 2>&1 || status=$?

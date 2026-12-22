@@ -1,5 +1,5 @@
 name: Sync upstream
-description: Merge an upstream branch into a branch of your fork's trunk and open a pull request that CI tests and merge-when-green merges.
+description: Bring a fork up to date with upstream through a pull request, either a merge that CI tests or one long-lived branch that tracks upstream.
 author: ExaDev
 branding:
   icon: git-merge
@@ -30,8 +30,11 @@ inputs:
   branch-prefix:
     description: The prefix of the branch the merge is pushed to, followed by the first twelve characters of the upstream commit.
     default: sync/upstream-
+  tracking-branch:
+    description: A branch of the fork to keep equal to the upstream branch, with one pull request open from it into the trunk, instead of a merge branch per upstream commit. A diverged one fails the run.
+    default: ""
   label:
-    description: The label put on the pull request, for merge-when-green to act on.
+    description: The label put on the pull request, for merge-when-green to act on. Empty puts no label on it.
     default: automerge
   conflict-issue-title:
     description: The title of the issue opened, or commented on, when the merge conflicts.
@@ -75,6 +78,7 @@ runs:
         MIRROR_TAGS: ${{ inputs.mirror-tags }}
         DROPPED_PATHS_FILE: ${{ inputs.dropped-paths-file }}
         BRANCH_PREFIX: ${{ inputs.branch-prefix }}
+        TRACKING_BRANCH: ${{ inputs.tracking-branch }}
         GIT_USER_NAME: ${{ inputs.git-user-name }}
         GIT_USER_EMAIL: ${{ inputs.git-user-email }}
       run: |
@@ -101,12 +105,22 @@ runs:
         PREFIX: ${{ inputs.branch-prefix }}
         TRUNK: ${{ inputs.trunk }}
         LABEL: ${{ inputs.label }}
+        TRACKING_BRANCH: ${{ inputs.tracking-branch }}
       run: |
-        gh label create "$LABEL" --color 0E8A16 --description "Merged by merge-when-green once CI passes" --force
-        if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
-          gh pr create --base "$TRUNK" --head "$BRANCH" --label "$LABEL" \
-            --title "chore: merge upstream at ${BRANCH#"$PREFIX"}" \
-            --body "Merges the upstream branch into $TRUNK. It merges itself once CI is green."
+        labels=()
+        if [ -n "$LABEL" ]; then
+          gh label create "$LABEL" --color 0E8A16 --description "Merged by merge-when-green once CI passes" --force
+          labels=(--label "$LABEL")
+        fi
+        if [ -n "$TRACKING_BRANCH" ]; then
+          title="chore: merge upstream into $TRUNK"
+          body="Proposes the upstream branch to $TRUNK. The $BRANCH branch follows upstream, so this pull request stays current."
+        else
+          title="chore: merge upstream at ${BRANCH#"$PREFIX"}"
+          body="Merges the upstream branch into $TRUNK. It merges itself once CI is green."
+        fi
+        if [ -z "$(gh pr list --base "$TRUNK" --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+          gh pr create --base "$TRUNK" --head "$BRANCH" "${labels[@]}" --title "$title" --body "$body"
         fi
 
     - name: Report a merge conflict
