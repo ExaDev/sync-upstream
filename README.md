@@ -116,4 +116,4 @@ Outputs are `branch` (the sync branch, when one was pushed or already existed) a
 
 ## Testing
 
-`tests/sync-upstream.test.sh` builds throwaway upstream and fork repositories and covers an up-to-date trunk, a clean merge, a dropped path that upstream changes, a conflict, a diverged mirror, the branch prefix, a minimal configuration, tag mirroring and a missing setting. It runs in CI.
+`tests/sync-upstream.test.sh` builds throwaway upstream and fork repositories and covers an up-to-date trunk, a clean merge, a dropped path that upstream changes, a conflict, a diverged mirror, the branch prefix, a minimal configuration, tag mirroring, a tag the fork and upstream both use, and a missing setting. It runs in CI.
