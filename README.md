@@ -71,11 +71,25 @@ jobs:
           required-check: Required checks
 ```
 
+## One long-lived pull request
+
+Set `tracking-branch` to keep a branch of the fork equal to the upstream branch, with one pull request open from it into the trunk, instead of a merge branch and pull request per upstream commit. The branch only fast-forwards, and the pull request follows it. Set `label` to empty unless something should merge it: a conflicting pull request cannot be resolved by committing to the tracking branch, so resolve it on another branch of the trunk that merges it.
+
+```yaml
+      - uses: ExaDev/sync-upstream@main
+        with:
+          trunk: main
+          upstream-url: https://github.com/OWNER/REPOSITORY.git
+          upstream-branch: main
+          tracking-branch: upstream
+          label: ""
+```
+
 ## What a run does
 
 1. Fast-forwards each branch in `mirror-branches` from upstream, and with `mirror-tags: 1` copies upstream's tags. A mirror that has diverged fails the run; nothing is overwritten.
 2. Stops when the trunk already contains the upstream branch.
-3. Otherwise merges the upstream branch into `<branch-prefix><upstream commit>` cut from the trunk. Paths listed in `dropped-paths-file` are removed from the merge, which also resolves upstream editing a file the fork deleted.
+3. With `tracking-branch`, fast-forwards that branch to the upstream branch (before step 2, so it moves even when the trunk needs nothing) and opens its pull request when none is open; the next two steps are skipped. Otherwise merges the upstream branch into `<branch-prefix><upstream commit>` cut from the trunk. Paths listed in `dropped-paths-file` are removed from the merge, which also resolves upstream editing a file the fork deleted.
 4. On a conflict, aborts the merge, pushes nothing and opens or updates one issue with the conflicting files; when Issues are disabled it writes the same log to the step summary, prints an `Upstream merge conflicts` error and fails the run, which notifies the owner. On success, pushes the branch and opens a pull request with the `automerge` label.
 
 A branch for the same upstream commit is only ever created once, so a run that finds it already pushed does not open a second pull request while one is open.
@@ -92,7 +106,8 @@ A branch for the same upstream commit is only ever created once, so a run that f
 | `mirror-tags` | `0` | `1` pushes upstream's tags to the fork. |
 | `dropped-paths-file` | none | One path per line to remove from every merge. |
 | `branch-prefix` | `sync/upstream-` | Prefix of the sync branch. |
-| `label` | `automerge` | The label put on the pull request. |
+| `tracking-branch` | none | A branch kept equal to the upstream branch, with one pull request into the trunk. |
+| `label` | `automerge` | The label put on the pull request; empty for none. |
 | `conflict-issue-title` | `Upstream merge conflicts` | The issue opened or updated on a conflict. |
 | `git-user-name`, `git-user-email` | `sync-upstream` | The identity on the merge commit. |
 | `github-token` | `github.token` | Opens the pull request and, when Issues are enabled, the issue. |
