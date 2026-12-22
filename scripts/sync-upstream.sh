@@ -30,7 +30,13 @@ dropped_file="${DROPPED_PATHS_FILE:-}"
 prefix="${BRANCH_PREFIX:-sync/upstream-}"
 tracking="${TRACKING_BRANCH:-}"
 
-git fetch --quiet --tags "$upstream"
+# Upstream's tags are fetched only to be mirrored: the fork may use the same names for its own releases, and
+# fetching them would be rejected as a clobber. Without --quiet so that a rejected tag is named.
+if [ "$mirror_tags" = 1 ]; then
+  git fetch --tags "$upstream"
+else
+  git fetch --quiet --no-tags "$upstream"
+fi
 git fetch --quiet "$origin"
 
 # A mirror branch only ever fast-forwards: a diverged one fails here instead of being overwritten.

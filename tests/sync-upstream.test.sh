@@ -159,6 +159,28 @@ out="$(TRACKING_BRANCH=upstream MIRROR_BRANCHES='' run_sync 2>&1)" || true
 check 'tracking, up to date: the branch is created' 'git -C "$root/origin.git" rev-parse --verify -q refs/heads/upstream >/dev/null'
 check 'tracking, up to date: reports no branch to open' '[[ "$out" != *"BRANCH="* ]]'
 
+# 12. Without tag mirroring, a fork tag that upstream uses for another commit does not stop the sync.
+setup
+upstream_commit 'add b' 'printf "b\n" > b.txt'
+(cd "$root/seed" && git tag v1 && git push -q origin v1)
+(cd "$root/work" && git tag v1 && git push -q origin v1)
+status=0
+out="$(TRACKING_BRANCH=upstream MIRROR_BRANCHES='' MIRROR_TAGS=0 run_sync 2>&1)" || status=$?
+check 'tag clash: the sync succeeds' '[ "$status" = 0 ]'
+check 'tag clash: the tracking branch equals upstream' \
+  '[ "$(git -C "$root/origin.git" rev-parse upstream)" = "$(git -C "$root/upstream.git" rev-parse main)" ]'
+check 'tag clash: the fork keeps its tag' '[ "$(git -C "$root/work" rev-parse v1)" != "$(git -C "$root/upstream.git" rev-parse v1)" ]'
+
+# 13. With tag mirroring, a clashing tag fails and says which.
+setup
+upstream_commit 'add b' 'printf "b\n" > b.txt'
+(cd "$root/seed" && git tag v1 && git push -q origin v1)
+(cd "$root/work" && git tag v1)
+status=0
+out="$(run_sync 2>&1)" || status=$?
+check 'mirrored tag clash: the sync fails' '[ "$status" != 0 ]'
+check 'mirrored tag clash: names the tag' '[[ "$out" == *"v1"* ]]'
+
 # 11. A missing required setting fails loudly.
 setup
 status=0
